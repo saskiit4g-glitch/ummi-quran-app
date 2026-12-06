@@ -20,13 +20,46 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Generate Android Wrapper
+      - name: Generate Android Wrapper and Configure Desugaring
         run: |
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org com.ummi --project-name ummi_quran temp_wrapper
             cp -r temp_wrapper/android .
             rm -rf temp_wrapper
           fi
+          python3 - << 'EOF'
+          import os
+
+          kts_path = "android/app/build.gradle.kts"
+          groovy_path = "android/app/build.gradle"
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+
+          if os.path.exists(kts_path):
+              with open(kts_path, "r") as f:
+                  txt = f.read()
+              if "isCoreLibraryDesugaringEnabled" not in txt:
+                  txt = txt.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true")
+              if "desugar_jdk_libs" not in txt:
+                  txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              with open(kts_path, "w") as f:
+                  f.write(txt)
+          elif os.path.exists(groovy_path):
+              with open(groovy_path, "r") as f:
+                  txt = f.read()
+              if "coreLibraryDesugaringEnabled" not in txt:
+                  txt = txt.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+              if "desugar_jdk_libs" not in txt:
+                  txt += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+              with open(groovy_path, "w") as f:
+                  f.write(txt)
+
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  m = f.read()
+              m = m.replace('android:label="ummi_quran"', 'android:label="رتّل"')
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(m)
+          EOF
 
       - name: Install Dependencies
         run: flutter pub get
